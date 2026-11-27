@@ -1,0 +1,38 @@
+# Evaluation candidates from princeton-nlp/SWE-bench_Verified, chosen by eval/candidates.py.
+# Run each once with configs/none.yaml, then: python -m eval.select_tasks
+# columns: task id, repository, difficulty, tests in the task's test files
+django__django-13315                     # django/django, 15 min - 1 hour, 147 tests
+django__django-15695                     # django/django, 15 min - 1 hour, 124 tests
+sympy__sympy-20590                       # sympy/sympy, 15 min - 1 hour, 22 tests
+sympy__sympy-21612                       # sympy/sympy, 15 min - 1 hour, 99 tests
+sympy__sympy-24066                       # sympy/sympy, 15 min - 1 hour, 31 tests
+pytest-dev__pytest-7490                  # pytest-dev/pytest, 15 min - 1 hour, 80 tests
+pydata__xarray-3993                      # pydata/xarray, 1-4 hours, 2400 tests
+matplotlib__matplotlib-23314             # matplotlib/matplotlib, 15 min - 1 hour, 863 tests
+astropy__astropy-14369                   # astropy/astropy, 1-4 hours, 735 tests
+django__django-11276                     # django/django, 15 min - 1 hour, 574 tests
+sympy__sympy-14248                       # sympy/sympy, 1-4 hours, 435 tests
+mwaskom__seaborn-3187                    # mwaskom/seaborn, 15 min - 1 hour, 250 tests
+scikit-learn__scikit-learn-26323         # scikit-learn/scikit-learn, 15 min - 1 hour, 189 tests
+psf__requests-6028                       # psf/requests, 15 min - 1 hour, 187 tests
+pylint-dev__pylint-6528                  # pylint-dev/pylint, 15 min - 1 hour, 175 tests
+pytest-dev__pytest-6197                  # pytest-dev/pytest, 1-4 hours, 147 tests
+sphinx-doc__sphinx-9461                  # sphinx-doc/sphinx, 1-4 hours, 62 tests
+pydata__xarray-6744                      # pydata/xarray, 15 min - 1 hour, 1818 tests
+matplotlib__matplotlib-24627             # matplotlib/matplotlib, 15 min - 1 hour, 777 tests
+astropy__astropy-13236                   # astropy/astropy, 15 min - 1 hour, 646 tests
+django__django-13195                     # django/django, 15 min - 1 hour, 387 tests
+sympy__sympy-13757                       # sympy/sympy, 15 min - 1 hour, 167 tests
+mwaskom__seaborn-3069                    # mwaskom/seaborn, 15 min - 1 hour, 96 tests
+scikit-learn__scikit-learn-26194         # scikit-learn/scikit-learn, 15 min - 1 hour, 188 tests
+psf__requests-2931                       # psf/requests, 15 min - 1 hour, 85 tests
+pylint-dev__pylint-7080                  # pylint-dev/pylint, 15 min - 1 hour, 121 tests
+pytest-dev__pytest-5787                  # pytest-dev/pytest, 1-4 hours, 125 tests
+sphinx-doc__sphinx-9602                  # sphinx-doc/sphinx, 15 min - 1 hour, 46 tests
+pydata__xarray-4687                      # pydata/xarray, 15 min - 1 hour, 1718 tests
+matplotlib__matplotlib-24026             # matplotlib/matplotlib, 15 min - 1 hour, 766 tests
+astropy__astropy-14096                   # astropy/astropy, 15 min - 1 hour, 427 tests
+django__django-13344                     # django/django, 1-4 hours, 358 tests
+sympy__sympy-20428                       # sympy/sympy, 15 min - 1 hour, 155 tests
+scikit-learn__scikit-learn-14087         # scikit-learn/scikit-learn, 15 min - 1 hour, 175 tests
+pylint-dev__pylint-4604                  # pylint-dev/pylint, 15 min - 1 hour, 21 tests
