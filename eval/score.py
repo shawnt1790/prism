@@ -70,7 +70,10 @@ def ensure_images(instance_ids: list[str]) -> None:
         name = image_for(iid)
         if subprocess.run(["docker", "image", "inspect", name], capture_output=True).returncode != 0:
             print(f"  pulling {name}...", flush=True)
-            subprocess.run(["docker", "pull", "-q", name], check=True, capture_output=True, text=True)
+            pulled = subprocess.run(["docker", "pull", name], capture_output=True, text=True)
+            if pulled.returncode != 0:
+                raise RuntimeError(f"docker pull {name} failed: "
+                                   f"{(pulled.stderr or pulled.stdout).strip()[-500:]}")
 
 
 def score_file(preds_file: Path, *, logs_dir: Path, scores: dict, dataset: str, split: str,
