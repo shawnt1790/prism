@@ -1,1 +1,2 @@
 mini-swe-agent==2.4.6
+swebench==4.1.0   # scoring (eval/score.py); 5.x uses a different dataset format
