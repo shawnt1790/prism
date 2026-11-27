@@ -5,11 +5,13 @@ Usage:
     python -m eval.metrics --logs-dir logs --out logs/results.csv
 
 Writes one row per run to a CSV and prints a summary per config.
+`solved` comes from logs/scores.json (written by eval/score.py) when the run log has none.
 Token sizes of tool outputs use prism.tokens.count() (approximate); money comes from model calls.
 """
 
 import argparse
 import csv
+import json
 from collections import defaultdict
 from pathlib import Path
 
@@ -18,14 +20,20 @@ from prism.events import CompressionRecord, ModelCallEvent, RunResult, RunStart,
 
 FOLLOW_UP_PREFIX = "/tmp/prism"   # Store.path_prefix: commands mentioning it are follow-up reads
 
-COLUMNS = ["run_id", "task_id", "config", "model", "repeat", "exit_status", "solved",
+COLUMNS = ["run_id", "task_id", "harness", "config", "model", "repeat", "exit_status", "solved",
            "steps", "model_calls", "input_tokens", "cache_read_tokens", "cache_write_tokens",
            "output_tokens", "prompt_tokens_total", "cost_usd", "wall_clock_s",
-           "tool_calls", "tool_output_tokens_raw", "compressions", "tokens_before", "tokens_after",
+           "tool_calls", "tool_output_tokens_raw", "max_tool_output_tokens",
+           "compressions", "tokens_before", "tokens_after",
            "follow_up_reads", "complete"]
 
 
-def summarize_run(path: Path) -> dict:
+def load_scores(logs_dir: Path) -> dict:
+    path = logs_dir / "scores.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def summarize_run(path: Path, scores: dict | None = None) -> dict:
     events = [from_json_line(line) for line in path.read_text().splitlines() if line.strip()]
     start = next((e for e in events if isinstance(e, RunStart)), None)
     result = next((e for e in events if isinstance(e, RunResult)), None)
@@ -37,6 +45,7 @@ def summarize_run(path: Path) -> dict:
     row = {
         "run_id": (start or result).run_id if (start or result) else path.stem,
         "task_id": start.task_id if start else "",
+        "harness": start.harness if start else "",
         "config": start.config if start else "",
         "model": start.model if start else "",
         "repeat": start.repeat if start else "",
@@ -52,12 +61,17 @@ def summarize_run(path: Path) -> dict:
         "wall_clock_s": result.wall_clock_s if result else "",
         "tool_calls": len(tools),
         "tool_output_tokens_raw": sum(tokens.count(t.output) for t in tools),
+        "max_tool_output_tokens": max((tokens.count(t.output) for t in tools), default=0),
         "compressions": len(comps),
         "tokens_before": sum(c.tokens_before for c in comps),
         "tokens_after": sum(c.tokens_after for c in comps),
         "follow_up_reads": sum(FOLLOW_UP_PREFIX in t.command for t in tools),
         "complete": result is not None,
     }
+    if row["solved"] == "" and scores:
+        scored = scores.get(row["run_id"], {}).get("solved")
+        if scored is not None:
+            row["solved"] = scored
     row["prompt_tokens_total"] = row["input_tokens"] + row["cache_read_tokens"] + row["cache_write_tokens"]
     return row
 
@@ -70,11 +84,12 @@ def _mean(values):
 def summarize_by_config(rows: list[dict]) -> list[dict]:
     groups = defaultdict(list)
     for r in rows:
-        groups[r["config"]].append(r)
+        groups[(r["harness"], r["config"])].append(r)
     out = []
-    for config, rs in sorted(groups.items()):
+    for (harness, config), rs in sorted(groups.items()):
         solved_known = [r for r in rs if r["solved"] != ""]
         out.append({
+            "harness": harness,
             "config": config,
             "runs": len(rs),
             "submitted": sum(r["exit_status"] == "submitted" for r in rs),
@@ -107,7 +122,8 @@ def main(argv=None):
     paths = sorted(logs_dir.glob("*.jsonl"))
     if not paths:
         raise SystemExit(f"No .jsonl logs in {logs_dir}/")
-    rows = [summarize_run(p) for p in paths]
+    scores = load_scores(logs_dir)
+    rows = [summarize_run(p, scores) for p in paths]
 
     out = Path(args.out) if args.out else logs_dir / "results.csv"
     with open(out, "w", newline="") as f:
@@ -117,9 +133,10 @@ def main(argv=None):
 
     summary = summarize_by_config(rows)
     headers = list(summary[0].keys())
-    print("  ".join(f"{h:>22}" for h in headers))
+    width = {h: max(len(h), *(len(_fmt(s[h])) for s in summary)) for h in headers}
+    print("  ".join(f"{h:>{width[h]}}" for h in headers))
     for s in summary:
-        print("  ".join(f"{_fmt(s[h]):>22}" for h in headers))
+        print("  ".join(f"{_fmt(s[h]):>{width[h]}}" for h in headers))
     incomplete = [r["run_id"] for r in rows if not r["complete"]]
     if incomplete:
         print(f"\nIncomplete runs (no result line): {incomplete}")

@@ -2,27 +2,29 @@
 
 Usage (from the repo root, with Docker running):
     python -m eval.run --config configs/none.yaml --tasks tasks/checkpoint.txt
-    python -m eval.run --config configs/none.yaml --tasks tasks/checkpoint.txt \
-        --model anthropic/claude-haiku-4-5-20251001 --repeats 1
+    python -m eval.run --config configs/none.yaml --tasks tasks/candidates_full.txt --workers 3
 
 For each run it writes:
-    logs/<run_id>.jsonl            Prism events (run_start ... result), the contract format
-    logs/<run_id>.traj.json        mini-SWE-agent's own trajectory, for debugging
-    logs/preds/<config>-r<N>.json  patches in SWE-bench format, for scoring `solved` later
-    logs/<run_id>.error.txt        only if the run crashed
+    logs/<run_id>.jsonl                      Prism events (run_start ... result), the contract format
+    logs/<run_id>.traj.json                  mini-SWE-agent's own trajectory, for debugging
+    logs/preds/<harness>-<config>-r<N>.json  patches in SWE-bench format, scored by eval/score.py
+    logs/<run_id>.error.txt                  only if the run crashed
 
 Runs whose log already exists are skipped, so a crashed batch can simply be restarted.
-Use --overwrite to redo them.
+Use --overwrite to redo them. Each task's Docker image is pulled before its run starts
+(mini-SWE-agent otherwise gives up after 120 s, which a first download can exceed).
 
-`solved` is written as null: it comes from the separate SWE-bench evaluation step.
+`solved` is written as null: eval/score.py fills it in from the SWE-bench evaluation.
 """
 
 import argparse
 import json
 import os
 import subprocess
+import threading
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -31,6 +33,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # exit statuses in the contract (docs/design.md, RunResult)
 SUBMITTED, STEP_LIMIT, COST_LIMIT, ERROR = "submitted", "step_limit", "cost_limit", "error"
+
+_PREDS_LOCK = threading.Lock()   # parallel runs share one predictions file per config
+_PRINT_LOCK = threading.Lock()
+
+
+def say(msg: str) -> None:
+    with _PRINT_LOCK:
+        print(msg, flush=True)
 
 
 # ---------- config and tasks ----------
@@ -78,7 +88,26 @@ def mini_swebench_config(base: dict, model: str) -> dict:
     config["agent"]["step_limit"] = int(base.get("step_limit", 100))
     config["agent"]["cost_limit"] = 0
     config["model"]["model_name"] = litellm_model_name(model)
+    config.setdefault("environment", {})["pull_timeout"] = 1800   # backup; ensure_image pulls first
     return config
+
+
+# ---------- docker images ----------
+
+def image_name(instance: dict) -> str:
+    """The SWE-bench image mini-SWE-agent will start for this task."""
+    from minisweagent.run.benchmarks.swebench import get_swebench_docker_image_name
+    return get_swebench_docker_image_name(instance)
+
+
+def ensure_image(instance: dict) -> None:
+    """Pull the task's image if it isn't local yet. Uses the docker CLI, so
+    DOCKER_DEFAULT_PLATFORM=linux/amd64 (needed on Apple-chip Macs) applies."""
+    name = image_name(instance)
+    have = subprocess.run(["docker", "image", "inspect", name], capture_output=True).returncode == 0
+    if not have:
+        say(f"     pulling {name} (first time only)...")
+        subprocess.run(["docker", "pull", "-q", name], check=True, capture_output=True, text=True)
 
 
 # ---------- policy ----------
@@ -96,6 +125,10 @@ def get_compress(policy_cfg: dict, run_id: str, logger):
 
 
 # ---------- one run ----------
+
+def preds_path(logs_dir: Path, harness: str, config_name: str, repeat: int) -> Path:
+    return logs_dir / "preds" / f"{harness}-{config_name}-r{repeat}.json"
+
 
 def run_one(*, instance: dict, config_name: str, policy_cfg: dict, mini_config: dict,
             repeat: int, cost_limit: float, logs_dir: Path, env=None, model=None) -> dict:
@@ -122,6 +155,7 @@ def run_one(*, instance: dict, config_name: str, policy_cfg: dict, mini_config: 
         try:
             if env is None:
                 from minisweagent.run.benchmarks.swebench import get_sb_environment
+                ensure_image(instance)
                 env = get_sb_environment(mini_config, instance)
             if model is None:
                 from minisweagent.models import get_model
@@ -137,7 +171,7 @@ def run_one(*, instance: dict, config_name: str, policy_cfg: dict, mini_config: 
         except Exception as e:
             exit_raw = type(e).__name__
             (logs_dir / f"{run_id}.error.txt").write_text(traceback.format_exc())
-            print(f"  ERROR in {run_id}: {e}")
+            say(f"  ERROR in {run_id}: {e}")
         finally:
             if env is not None and hasattr(env, "cleanup"):
                 env.cleanup()   # stop the Docker container
@@ -164,19 +198,20 @@ def run_one(*, instance: dict, config_name: str, policy_cfg: dict, mini_config: 
         )
         logger.log(result)
 
-    _update_preds(logs_dir / "preds" / f"{config_name}-r{repeat}.json", task_id,
-                  f"prism-{config_name}", submission)
+    _update_preds(preds_path(logs_dir, HARNESS_NAME, config_name, repeat), task_id,
+                  f"prism-{HARNESS_NAME}-{config_name}", submission)
     return {"run_id": run_id, "exit_status": exit_status, "steps": result.total_steps,
             "cost_usd": total_cost, "wall_clock_s": result.wall_clock_s, "raw_exit": exit_raw}
 
 
 def _update_preds(path: Path, instance_id: str, model_name: str, patch: str) -> None:
     """SWE-bench predictions file: {instance_id: {model_name_or_path, instance_id, model_patch}}."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = json.loads(path.read_text()) if path.exists() else {}
-    data[instance_id] = {"model_name_or_path": model_name, "instance_id": instance_id,
-                         "model_patch": patch}
-    path.write_text(json.dumps(data, indent=2))
+    with _PREDS_LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = json.loads(path.read_text()) if path.exists() else {}
+        data[instance_id] = {"model_name_or_path": model_name, "instance_id": instance_id,
+                             "model_patch": patch}
+        path.write_text(json.dumps(data, indent=2))
 
 
 # ---------- CLI ----------
@@ -189,6 +224,8 @@ def main(argv=None):
     p.add_argument("--model", help="override base.yaml's model, e.g. anthropic/claude-haiku-4-5-20251001")
     p.add_argument("--logs-dir", default="logs")
     p.add_argument("--overwrite", action="store_true", help="redo runs whose log already exists")
+    p.add_argument("--workers", type=int, default=1,
+                   help="runs at once (each is its own container); 2-4 is reasonable on a laptop")
     args = p.parse_args(argv)
 
     base, policy_cfg, config_name = load_configs(args.config)
@@ -209,25 +246,35 @@ def main(argv=None):
     if missing:
         raise SystemExit(f"Not in {dataset}: {missing}")
 
-    print(f"config={config_name} model={litellm_model_name(model)} tasks={len(task_ids)} repeats={args.repeats}")
-    summaries = []
+    print(f"config={config_name} model={litellm_model_name(model)} tasks={len(task_ids)} "
+          f"repeats={args.repeats} workers={args.workers}")
+    todo = []
     for task_id in task_ids:
         for repeat in range(1, args.repeats + 1):
             run_id = f"mini-{config_name}-{task_id}-r{repeat}"
             log_path = logs_dir / f"{run_id}.jsonl"
             if log_path.exists():
                 if not args.overwrite:
-                    print(f"skip {run_id} (log exists; use --overwrite to redo)")
+                    say(f"skip {run_id} (log exists; use --overwrite to redo)")
                     continue
                 log_path.unlink()
-            print(f"run  {run_id}")
-            s = run_one(instance=instances[task_id], config_name=config_name, policy_cfg=policy_cfg,
-                        mini_config=mini_config, repeat=repeat,
-                        cost_limit=float(base.get("cost_limit_usd", 0) or 0), logs_dir=logs_dir)
-            print(f"     -> {s['exit_status']} ({s['raw_exit']}), {s['steps']} steps, "
-                  f"cost {s['cost_usd']}, {s['wall_clock_s']}s")
-            summaries.append(s)
-    print(f"Done: {len(summaries)} runs. Next: python -m eval.metrics")
+            todo.append((task_id, repeat, run_id))
+
+    cost_limit = float(base.get("cost_limit_usd", 0) or 0)
+
+    def one(item):
+        task_id, repeat, run_id = item
+        say(f"run  {run_id}")
+        s = run_one(instance=instances[task_id], config_name=config_name, policy_cfg=policy_cfg,
+                    mini_config=mini_config, repeat=repeat, cost_limit=cost_limit, logs_dir=logs_dir)
+        say(f"     {run_id} -> {s['exit_status']} ({s['raw_exit']}), {s['steps']} steps, "
+            f"cost {s['cost_usd']}, {s['wall_clock_s']}s")
+        return s
+
+    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+        summaries = list(pool.map(one, todo))
+    errors = sum(s["exit_status"] == ERROR for s in summaries)
+    print(f"Done: {len(summaries)} runs ({errors} errors). Next: python -m eval.score, then python -m eval.metrics")
 
 
 if __name__ == "__main__":
