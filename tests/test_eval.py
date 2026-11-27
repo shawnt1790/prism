@@ -55,7 +55,7 @@ def test_run_writes_contract_log_and_preds(tmp_path):
     assert events[-1].solved is None and events[-1].n_model_calls == 2
     assert events[-1].total_cost_usd and events[-1].total_cost_usd > 0
     assert (tmp_path / f"{s['run_id']}.traj.json").exists()
-    preds = json.loads((tmp_path / "preds" / "none-r1.json").read_text())
+    preds = json.loads((tmp_path / "preds" / "mini-none-r1.json").read_text())
     assert "my-patch" in preds["demo__demo-1"]["model_patch"]
 
     row = metrics.summarize_run(tmp_path / f"{s['run_id']}.jsonl")
