@@ -32,6 +32,7 @@ from minisweagent.exceptions import FormatError, LimitsExceeded
 
 from prism import pricing
 from prism.events import ModelCallEvent, ToolResultEvent
+from prism.store import DEFAULT_PREFIX, ShellStore
 
 HARNESS_NAME = "mini"
 PROVIDES = {"shell_fs"}  # the agent can read files in its container with cat/grep
@@ -40,6 +41,16 @@ PROVIDES = {"shell_fs"}  # the agent can read files in its container with cat/gr
 def passthrough(event: ToolResultEvent) -> str:
     """The `none` behaviour: show the model the raw output, unchanged."""
     return event.output
+
+
+def make_store(env, path_prefix: str = DEFAULT_PREFIX) -> ShellStore:
+    """Policy B's store for this harness: files go inside the task container, written with
+    the same env.execute() the agent's own commands use, so the agent can `cat` them later.
+    These writes are not ToolResultEvents (the agent didn't run them) and aren't shown to it."""
+    def run_cmd(command: str) -> tuple[int, str]:
+        out = env.execute({"command": command})
+        return int(out.get("returncode", -1)), (out.get("output") or "") + (out.get("exception_info") or "")
+    return ShellStore(run_cmd, path_prefix)
 
 
 class PrismAgent(DefaultAgent):
