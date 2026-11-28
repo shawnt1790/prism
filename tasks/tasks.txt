@@ -1,1 +1,28 @@
-# One SWE-bench task ID per line (~25 tasks)
+# 25 evaluation tasks, chosen by eval/select_tasks.py from candidates_full.txt
+# ranked by the largest single tool output in the baseline (none) run
+# columns: task id, largest output (tokens), all tool output (tokens), baseline solved
+astropy__astropy-14369                   # 3289, 8968, unsolved
+sympy__sympy-14248                       # 2733, 7228, unsolved
+mwaskom__seaborn-3069                    # 2171, 10538, solved
+sphinx-doc__sphinx-9602                  # 2118, 3704, unsolved
+django__django-13344                     # 2101, 7839, solved
+pytest-dev__pytest-5787                  # 1603, 4839, solved
+pylint-dev__pylint-7080                  # 1558, 3565, solved
+pydata__xarray-6744                      # 1465, 2985, solved
+pylint-dev__pylint-6528                  # 1415, 5855, solved
+django__django-15695                     # 1414, 2918, unsolved
+scikit-learn__scikit-learn-26323         # 1317, 1882, solved
+sphinx-doc__sphinx-9461                  # 1272, 8686, unsolved
+scikit-learn__scikit-learn-14087         # 1188, 2653, solved
+pylint-dev__pylint-4604                  # 1180, 2162, unsolved
+pydata__xarray-3993                      # 1161, 2985, solved
+matplotlib__matplotlib-24627             # 1016, 2912, solved
+matplotlib__matplotlib-24026             # 998, 1827, solved
+django__django-13315                     # 941, 2086, solved
+pytest-dev__pytest-6197                  # 861, 7966, solved
+astropy__astropy-14096                   # 837, 1581, solved
+psf__requests-6028                       # 772, 3958, solved
+pytest-dev__pytest-7490                  # 719, 2368, solved
+django__django-11276                     # 693, 1834, solved
+mwaskom__seaborn-3187                    # 686, 984, unsolved
+sympy__sympy-24066                       # 682, 1216, solved

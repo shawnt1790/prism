@@ -112,16 +112,24 @@ def ensure_image(instance: dict) -> None:
 
 # ---------- policy ----------
 
-def get_compress(policy_cfg: dict, run_id: str, logger):
-    """Returns the function PrismAgent calls on each ToolResultEvent."""
-    from adapters.mini_swe_agent import HARNESS_NAME, PROVIDES, passthrough
+def get_compress(policy_cfg: dict, run_id: str, logger, env=None):
+    """Returns the function PrismAgent calls on each ToolResultEvent.
+
+    With an `env`, offloading policies get a store that writes inside that environment
+    (the task's container), at params.path_prefix (default /tmp/prism)."""
+    from adapters.mini_swe_agent import HARNESS_NAME, PROVIDES, make_store, passthrough
     from prism.policy import make_compress
+    from prism.store import DEFAULT_PREFIX
 
     if policy_cfg.get("policy", "none") == "none":
         return passthrough
+    store = None
+    if env is not None:
+        prefix = (policy_cfg.get("params") or {}).get("path_prefix", DEFAULT_PREFIX)
+        store = make_store(env, prefix)
     # Builds the policy from the registry, checks capabilities, writes a CompressionRecord per call.
     return make_compress(policy_cfg, run_id=run_id, logger=logger,
-                         provides=PROVIDES, harness=HARNESS_NAME)
+                         provides=PROVIDES, harness=HARNESS_NAME, store=store)
 
 
 # ---------- one run ----------
@@ -163,7 +171,7 @@ def run_one(*, instance: dict, config_name: str, policy_cfg: dict, mini_config: 
             agent_cfg = {k: v for k, v in mini_config.get("agent", {}).items() if k != "agent_class"}
             agent_cfg["output_path"] = traj_path   # mini-SWE-agent saves its trajectory every step
             agent = PrismAgent(model, env, run_id=run_id, prism_logger=logger,
-                               compress=get_compress(policy_cfg, run_id, logger),
+                               compress=get_compress(policy_cfg, run_id, logger, env),
                                model_name=model_label, prism_cost_limit=cost_limit, **agent_cfg)
             info = agent.run(instance["problem_statement"])
             exit_raw = info.get("exit_status") or "error"
