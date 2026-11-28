@@ -84,3 +84,27 @@ class ShellStore:
         code, out = self.run_cmd(cmd)
         if code != 0:
             raise StoreError(f"offload write to {path} failed (exit {code}): {out.strip()[-300:]}")
+
+
+class FileStore:
+    """Same paths as ShellStore, for harnesses that can write a file into the agent's
+    environment directly (e.g. SWE-agent's env.write_file, which goes through SWE-ReX
+    and creates parent folders). No shell quoting or size limits to worry about."""
+
+    def __init__(self, write_file: Callable[[str, str], None], path_prefix: str = DEFAULT_PREFIX):
+        self.write_file = write_file
+        self.path_prefix = path_prefix.rstrip("/") or "/"
+        self.n_puts = 0
+        self.bytes_written = 0
+
+    path_for = ShellStore.path_for
+
+    def put(self, run_id: str, step: int, call_idx: int, text: str) -> str:
+        path = self.path_for(run_id, step, call_idx)
+        try:
+            self.write_file(path, text)
+        except Exception as e:
+            raise StoreError(f"offload write to {path} failed: {e}") from e
+        self.n_puts += 1
+        self.bytes_written += len(text.encode("utf-8", errors="replace"))
+        return path
