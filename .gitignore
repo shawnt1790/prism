@@ -25,3 +25,4 @@ Thumbs.db
 logs/*.json
 !logs/.gitkeep
 logs/*
+openhands_build_context-*/
