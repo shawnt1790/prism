@@ -10,6 +10,7 @@ Steps, for outputs over threshold_tokens (shorter ones pass through unchanged):
      up to max_kept_lines in total.
   4. Cut any kept line longer than max_line_chars.
   5. Replace each gap with "[... N lines dropped ...]" and put a summary header on top.
+  6. If the result is not shorter than the original, return the original unchanged.
 """
 
 import re
@@ -69,7 +70,10 @@ class FilterPolicy:
         header = (f"[prism filter: showing {total - dropped} of {total} lines: first {self.head_lines}, "
                   f"last {self.tail_lines}, and lines matching {'/'.join(self.keep_patterns)}; "
                   f"{dropped} lines dropped]")
-        return "\n".join([header, *out]) + ("\n" if trailing_newline else "")
+        result = "\n".join([header, *out]) + ("\n" if trailing_newline else "")
+        # Over the threshold but nothing worth dropping (e.g. fewer lines than head + tail):
+        # the header would only make the output longer, so show the original.
+        return result if len(result) < len(text) else text
 
     def _collapse(self, lines: list[str]) -> list[tuple[str, int, bool]]:
         entries, i = [], 0

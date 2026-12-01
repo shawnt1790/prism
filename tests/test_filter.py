@@ -31,6 +31,14 @@ def test_short_output_passes_through_unchanged():
     assert FilterPolicy().filter(text) == text
 
 
+def test_never_makes_output_longer():
+    # Over the threshold but fewer lines than head + tail: nothing to drop, so no header either.
+    text = "\n".join(f"line {i} " + "x" * 60 for i in range(60)) + "\n"
+    policy = FilterPolicy(threshold_tokens=100, head_lines=50, tail_lines=50)
+    assert tokens.count(text) > policy.threshold_tokens
+    assert policy.filter(text) == text
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_fixtures_shrink_below_threshold(name):
     policy = FilterPolicy()
