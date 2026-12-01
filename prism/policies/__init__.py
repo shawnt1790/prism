@@ -3,4 +3,4 @@
 Importing this package registers every built-in policy (see prism.policy.register).
 """
 
-from prism.policies import filter, passthrough  # noqa: F401
+from prism.policies import filter, offload, passthrough  # noqa: F401
