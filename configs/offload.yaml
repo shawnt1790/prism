@@ -1,6 +1,6 @@
 policy: offload
 params:
-  threshold_tokens: 2000
+  threshold_tokens: 500
   preview:                 # same settings as Policy A's filter
     head_lines: 50
     tail_lines: 50

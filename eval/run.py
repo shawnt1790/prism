@@ -107,7 +107,10 @@ def ensure_image(instance: dict) -> None:
     have = subprocess.run(["docker", "image", "inspect", name], capture_output=True).returncode == 0
     if not have:
         say(f"     pulling {name} (first time only)...")
-        subprocess.run(["docker", "pull", "-q", name], check=True, capture_output=True, text=True)
+        pulled = subprocess.run(["docker", "pull", name], capture_output=True, text=True)
+        if pulled.returncode != 0:
+            raise RuntimeError(f"docker pull {name} failed: "
+                               f"{(pulled.stderr or pulled.stdout).strip()[-500:]}")
 
 
 # ---------- policy ----------
