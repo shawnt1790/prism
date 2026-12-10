@@ -26,7 +26,7 @@ Command (cached `none` logs from Grace's VM, archive `prism-all-results.tgz`):
 
 For reference, the same model predicted 1.5% for the cached runs (mini, filter); the measured
 cached difference was 6.1% cheaper, with a 95% interval of [-15.5%, +5.1%] (see
-docs/analysis_plan.md).
+docs/last_analysis.md).
 
 Expected cost of the full experiment (150 runs): about $2.6, plus behavioral differences.
 The measured result is compared with this file by

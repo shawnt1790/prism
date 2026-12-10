@@ -23,7 +23,7 @@ are present) splits the measured change into
     behavioral  = measured saving - predicted saving  (the agent acting differently)
 
 --no-cache prices every call with all prompt tokens as uncached input: the prediction to
-register before the no-cache experiment (docs/analysis_plan.md).
+register before the no-cache experiment (docs/last_analysis.md).
 
 Outputs:
     logs/costmodel.csv          one row per baseline run: measured cost, re-priced baseline,
