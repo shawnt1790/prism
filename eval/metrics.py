@@ -6,6 +6,9 @@ Usage:
 
 Writes one row per run to a CSV and prints a summary per config.
 `solved` comes from logs/scores.json (written by eval/score.py) when the run log has none.
+Per config it also reports cost per solved task (total cost / tasks solved) and, for offloading
+configs, follow_up_cost_usd: the cost of the model calls that issued a follow-up read (a command
+mentioning the offload path prefix, see --follow-up-prefix).
 Token sizes of tool outputs use prism.tokens.count() (approximate); money comes from model calls.
 """
 
@@ -25,16 +28,16 @@ COLUMNS = ["run_id", "task_id", "harness", "config", "model", "repeat", "exit_st
            "output_tokens", "prompt_tokens_total", "cost_usd", "wall_clock_s",
            "tool_calls", "tool_output_tokens_raw", "max_tool_output_tokens",
            "compressions", "tokens_before", "tokens_after",
-           "follow_up_reads", "complete"]
+           "follow_up_reads", "follow_up_cost_usd", "complete"]
 
 
 def load_scores(logs_dir: Path) -> dict:
     path = logs_dir / "scores.json"
-    return json.loads(path.read_text()) if path.exists() else {}
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def summarize_run(path: Path, scores: dict | None = None) -> dict:
-    events = [from_json_line(line) for line in path.read_text().splitlines() if line.strip()]
+    events = [from_json_line(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     start = next((e for e in events if isinstance(e, RunStart)), None)
     result = next((e for e in events if isinstance(e, RunResult)), None)
     calls = [e for e in events if isinstance(e, ModelCallEvent)]
@@ -42,6 +45,9 @@ def summarize_run(path: Path, scores: dict | None = None) -> dict:
     comps = [e for e in events if isinstance(e, CompressionRecord)]
 
     costs = [c.cost_usd for c in calls]
+    # model calls whose tool calls re-read an offloaded file
+    follow_up_steps = {t.step for t in tools if FOLLOW_UP_PREFIX in t.command}
+    follow_up_costs = [c.cost_usd for c in calls if c.step in follow_up_steps]
     row = {
         "run_id": (start or result).run_id if (start or result) else path.stem,
         "task_id": start.task_id if start else "",
@@ -66,6 +72,7 @@ def summarize_run(path: Path, scores: dict | None = None) -> dict:
         "tokens_before": sum(c.tokens_before for c in comps),
         "tokens_after": sum(c.tokens_after for c in comps),
         "follow_up_reads": sum(FOLLOW_UP_PREFIX in t.command for t in tools),
+        "follow_up_cost_usd": round(sum(follow_up_costs), 6) if None not in follow_up_costs else "",
         "complete": result is not None,
     }
     if row["solved"] == "" and scores:
@@ -88,6 +95,10 @@ def summarize_by_config(rows: list[dict]) -> list[dict]:
     out = []
     for (harness, config), rs in sorted(groups.items()):
         solved_known = [r for r in rs if r["solved"] != ""]
+        n_solved = sum(r["solved"] is True for r in solved_known)
+        # every run's cost counts, solved or not (runs without priced calls add nothing)
+        costs = [r["cost_usd"] for r in rs if r["cost_usd"] != ""]
+        cost_per_solved = sum(costs) / n_solved if n_solved else None
         out.append({
             "harness": harness,
             "config": config,
@@ -99,7 +110,9 @@ def summarize_by_config(rows: list[dict]) -> list[dict]:
             "mean_output_tokens": _mean([r["output_tokens"] for r in rs]),
             "mean_cost_usd": _mean([r["cost_usd"] for r in rs]),
             "mean_tool_output_tokens": _mean([r["tool_output_tokens_raw"] for r in rs]),
+            "cost_per_solved_usd": cost_per_solved,
             "follow_up_reads": sum(r["follow_up_reads"] for r in rs),
+            "follow_up_cost_usd": sum(r["follow_up_cost_usd"] for r in rs if r["follow_up_cost_usd"] != ""),
         })
     return out
 
@@ -113,10 +126,14 @@ def _fmt(v):
 
 
 def main(argv=None):
+    global FOLLOW_UP_PREFIX
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--logs-dir", default="logs")
     p.add_argument("--out", default=None, help="CSV path (default: <logs-dir>/results.csv)")
+    p.add_argument("--follow-up-prefix", default=FOLLOW_UP_PREFIX,
+                   help="offload path_prefix; commands mentioning it count as follow-up reads")
     args = p.parse_args(argv)
+    FOLLOW_UP_PREFIX = args.follow_up_prefix
 
     logs_dir = Path(args.logs_dir)
     paths = sorted(logs_dir.glob("*.jsonl"))

@@ -338,6 +338,10 @@ def main(argv=None):
     import adapters.openhands as oh
 
     base, policy_cfg, config_name = load_configs(args.config)
+    if not policy_cfg.get("prompt_cache", True):
+        raise SystemExit("prompt_cache: false is only supported on mini-SWE-agent (eval/run.py).")
+    if policy_cfg.get("command_rewrite"):
+        raise SystemExit("command_rewrite (RTK) is only supported on mini-SWE-agent (eval/run.py).")
     model = litellm_model_name(args.model or base["model"])
     step_limit = int(base.get("step_limit", 100))
     task_ids = read_tasks(args.tasks)

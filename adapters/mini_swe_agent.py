@@ -56,6 +56,7 @@ def make_store(env, path_prefix: str = DEFAULT_PREFIX) -> ShellStore:
 class PrismAgent(DefaultAgent):
     def __init__(self, model, env, *, run_id: str, prism_logger,
                  compress: Callable[[ToolResultEvent], str] = passthrough,
+                 before_execute: Callable[[str], str] | None = None,
                  model_name: str | None = None, prism_cost_limit: float = 0.0, **kwargs):
         super().__init__(model, env, **kwargs)
         # Prefixed names so nothing clashes with DefaultAgent's own attributes
@@ -63,6 +64,8 @@ class PrismAgent(DefaultAgent):
         self.prism_run_id = run_id
         self.prism_logger = prism_logger
         self.prism_compress = compress
+        # Rewrites each command before it runs (prism/commands.py, e.g. RTK); None = unchanged.
+        self.prism_before_execute = before_execute
         self.prism_model_name = (model_name or getattr(model.config, "model_name", "unknown")).split("/")[-1]
         # Cost cap computed from Prism's own price table. mini-SWE-agent's cost_limit can't be
         # relied on: with MSWEA_COST_TRACKING=ignore_errors it records $0 for unpriced models.
@@ -137,6 +140,11 @@ class PrismAgent(DefaultAgent):
         actions = message.get("extra", {}).get("actions", [])
         outputs = []
         for call_idx, action in enumerate(actions):
+            original = action.get("command", "")
+            if self.prism_before_execute is not None:
+                rewritten = self.prism_before_execute(original)
+                if rewritten != original:
+                    action = {**action, "command": rewritten}
             # Raises Submitted for the final submit command; nothing to compress then.
             out = self.env.execute(action)
 
@@ -151,7 +159,7 @@ class PrismAgent(DefaultAgent):
                 output=raw,
                 exit_code=None if error else out.get("returncode"),
                 error=error,
-                meta={},
+                meta={"original_command": original} if action.get("command", "") != original else {},
             )
             self.prism_logger.log(event)
 

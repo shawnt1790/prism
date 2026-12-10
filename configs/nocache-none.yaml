@@ -1,0 +1,4 @@
+# No-cache experiment (mini-SWE-agent only): no compression, Anthropic prompt caching off.
+# Run: python -m eval.run --config configs/nocache-none.yaml --tasks tasks/tasks.txt --repeats 3
+policy: none
+prompt_cache: false

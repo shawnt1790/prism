@@ -1,0 +1,12 @@
+# No-cache experiment (mini-SWE-agent only): Policy A, Anthropic prompt caching off.
+# Keep params identical to configs/filter.yaml so only caching differs.
+policy: filter
+prompt_cache: false
+params:
+  threshold_tokens: 500
+  head_lines: 50
+  tail_lines: 50
+  keep_patterns: ["error", "fail", "traceback", "assert"]
+  context_lines: 2
+  max_kept_lines: 100
+  max_line_chars: 300

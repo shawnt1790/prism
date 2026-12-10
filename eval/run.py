@@ -29,6 +29,8 @@ from pathlib import Path
 
 import yaml
 
+from prism.commands import make_rewriter
+
 ROOT = Path(__file__).resolve().parents[1]
 
 # exit statuses in the contract (docs/design.md, RunResult)
@@ -78,10 +80,13 @@ def litellm_model_name(model: str) -> str:
     return model if "/" in model else f"anthropic/{model}"
 
 
-def mini_swebench_config(base: dict, model: str) -> dict:
+def mini_swebench_config(base: dict, model: str, prompt_cache: bool = True) -> dict:
     """mini-SWE-agent's built-in SWE-bench config with our step limit and model.
 
-    Its own cost_limit is disabled: PrismAgent enforces base.yaml's cost_limit_usd instead."""
+    Its own cost_limit is disabled: PrismAgent enforces base.yaml's cost_limit_usd instead.
+    prompt_cache=False turns off Anthropic prompt caching: mini-SWE-agent's get_model() adds
+    cache_control markers ("default_end") for Claude models unless the model config already has
+    a set_cache_control key, so setting it to None sends no markers (no-cache experiment)."""
     from minisweagent.config import builtin_config_dir, get_config_from_spec
 
     config = get_config_from_spec(str(builtin_config_dir / "benchmarks" / "swebench.yaml"))
@@ -89,6 +94,8 @@ def mini_swebench_config(base: dict, model: str) -> dict:
     config["agent"]["cost_limit"] = 0
     config["model"]["model_name"] = litellm_model_name(model)
     config.setdefault("environment", {})["pull_timeout"] = 1800   # backup; ensure_image pulls first
+    if not prompt_cache:
+        config["model"]["set_cache_control"] = None
     return config
 
 
@@ -175,6 +182,7 @@ def run_one(*, instance: dict, config_name: str, policy_cfg: dict, mini_config: 
             agent_cfg["output_path"] = traj_path   # mini-SWE-agent saves its trajectory every step
             agent = PrismAgent(model, env, run_id=run_id, prism_logger=logger,
                                compress=get_compress(policy_cfg, run_id, logger, env),
+                               before_execute=make_rewriter(policy_cfg.get("command_rewrite")),
                                model_name=model_label, prism_cost_limit=cost_limit, **agent_cfg)
             info = agent.run(instance["problem_statement"])
             exit_raw = info.get("exit_status") or "error"
@@ -244,7 +252,8 @@ def main(argv=None):
         os.environ.setdefault(key, str(value))
 
     model = args.model or base["model"]
-    mini_config = mini_swebench_config(base, model)
+    # configs/nocache-*.yaml set `prompt_cache: false` (no-cache experiment, mini only)
+    mini_config = mini_swebench_config(base, model, prompt_cache=policy_cfg.get("prompt_cache", True))
     task_ids = read_tasks(args.tasks)
     logs_dir = Path(args.logs_dir)
     logs_dir.mkdir(parents=True, exist_ok=True)

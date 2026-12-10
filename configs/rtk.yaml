@@ -1,0 +1,7 @@
+# RTK prototype (mini-SWE-agent only): no compression policy; commands are rewritten to run
+# through RTK before they execute (prism/commands.py). Needs the `rtk` binary on PATH inside the
+# task container. Replay can't evaluate this; it is a working demo, not a measured config.
+policy: none
+command_rewrite:
+  prefix: rtk
+  commands: [git, ls, grep, find, tree]
