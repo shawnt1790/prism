@@ -1,6 +1,5 @@
 # Plan
 
-Full project plan: https://claude.ai/artifact/8XRszpZYooytCrgxfBLPDK
 
 ## Milestones
 
